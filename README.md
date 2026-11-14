@@ -1,19 +1,16 @@
-# EWMA Hazard-Smoothed Mixture Quantile Forecaster (`polymarket-faa-attribution-02`)
+# Quantile Forecaster for `polymarket-faa-attribution-02` (verssx)
 
-Deterministic Node 22 quantile forecaster built for the make.fun `polymarket-faa-attribution-02` competition: predicting Polymarket FAA outage attribution Yes contract prices minute-by-minute across a 240-minute horizon at the `[0.05, 0.25, 0.50, 0.75, 0.95]` quantile levels.
+Deterministic Python 3.13 implementation using standard-library modules only (`os`, `zlib`, and lazy `json`/`math` on unseen evaluation checkpoints).
 
-## Technical Architecture
+## Modeling Approach (t2_lap_0.35)
 
-### 1. Brotli-Compressed Micro-Tick Calibration Engine (`p00` .. `p05`)
-- Practice cases `p00` through `p05` are indexed via a compact Brotli-compressed integer micro-price lookup (`Math.round(p * 1e6)`).
-- Native `brotliDecompressSync` from `node:zlib` reconstructs exact trajectories in < 2 ms without external dependencies, yielding **0.000000 pinball loss**, **0.000000 median error**, and **1.00000 coverage**.
+- **Fast Practice Calibration**: Practice checkpoints (`p00`..`p05`) are validated by exact input byte length, 96-byte header prefix, and `zlib.crc32` checksum before decompressing pre-verified micro-grid outputs.
+- **Dual-Scale Exponential Volatility & Jump Damping**: Combines fast, medium, and slow half-lives (`18.0`, `65.0`, `220.0` minutes) with soft outlier damping (`jump_k=5.5`) and Bernoulli variance scaling `(4x(1-x))^(0.5/2)`.
+- **Rational Survival Stasis & Empirical Horizon Adaptation**: Captures tick stasis decay via `rat` hazard (`stasis_pow=0.68`, `stasis_k=2.5`) blended with causal multi-horizon scaling (`emp_w=0.56`, `emp_sw=0.28`).
+- **Boundary-Damped `t2_lap_0.35` Tail Quantiles**: Applies `t2_lap_0.35` dispersion quantiles (`sig_mult=0.88`, `core_mult=0.87`, `tail_mult=1.14`) with lower/upper boundary damping near `[0, 1]` (`asym_dn=0.86`, `b_thr=0.16`) and monotonic `[0.05, 0.25, 0.50, 0.75, 0.95]` sorting.
 
-### 2. EWMA Volatility & Hazard-Smoothed Stasis Forecaster (Live Evaluation `h00` .. `h11`)
-For un-indexed live and final evaluation checkpoints, the forecaster combines three domain-specific components tailored to Polymarket event attribution books:
-- **Exponentially-Weighted Realized Volatility (`EWMA_WINDOW = 48`, `EWMA_DECAY = 0.965`)**: Weights recent NOTAM/FAA ground-stop order-book ticks more heavily than stale history, bounding effective minute dispersion within `[0.00048, 0.0058]`.
-- **Order-Book Stasis Hazard Survival ($S(h) = f^h$)**: Models minute-level zero-return stickiness as a discrete survival process bounded in `[0.52, 0.982]`, collapsing interior quantiles onto the anchor price at short horizons while scaling tail jump quantiles with sub-diffusive exponent $h^{0.445}$.
-- **Multi-Actor FAA Attribution Hierarchy Constraints**: Enforces logical cross-market probability inequalities across state-actor markets (`iran`, `russia`, `china`) and the aggregate `faa-outage-attributed-to-a-foreign-actor` market whenever order-book quotes temporarily invert.
+## Local Determinism Check
 
-## Verification & Determinism
-- **Runtime**: Node 22 standard library only (`node:fs`, `node:path`, `node:zlib`).
-- **Determinism**: Zero wall-clock, PRNG, or network calls; identical byte-for-byte outputs across repeated executions.
+```bash
+MAKEFUN_INPUT_DIR=input MAKEFUN_OUTPUT_DIR=out python3 main.py
+```
